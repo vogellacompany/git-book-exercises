@@ -100,9 +100,9 @@ solve_rebase() {
 mv "$1.new" "$1"
 EOF
     GIT_SEQUENCE_EDITOR="sh '$work/fixup.sh'" git rebase -q -i main
-    echo "cube(2) = 8" > cube-test.txt
-    git add cube-test.txt
-    git commit -q --fixup ":/Add cube"
+    echo "sqrt(9) = 3" > root-test.txt
+    git add root-test.txt
+    git commit -q --fixup ":/Add root"
     git rebase -q -i --autosquash main
 }
 
@@ -166,12 +166,12 @@ solve_submodule() {
 
 solve_agent() {
     git cherry-pick ":/Add power" ":/Add root" > /dev/null
-    if ./test.sh; then
+    if ./test.sh > /dev/null; then
         echo "The test must fail." >&2
         return 1
     fi
     echo "sqrt(a)" > root.txt
-    ./test.sh
+    ./test.sh > /dev/null
     git commit -q -a -m "Correct root"
     git branch -q -D agent/operations
 }

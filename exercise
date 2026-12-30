@@ -114,7 +114,8 @@ start_rebase() {
 
 start_bisect() {
     new_repository bisect
-    printf '%s\n' '#!/bin/sh' 'grep -q "^plus: a + b$" calculator.txt' > test.sh
+    printf '%s\n' '#!/bin/sh' 'if grep -q "^plus: a + b$" calculator.txt; then' '    echo "Test passed"' 'else' \
+        '    echo "Test failed: plus is wrong"' '    exit 1' 'fi' > test.sh
     chmod +x test.sh
     git add test.sh
     file calculator.txt "plus: a + b" "Add calculator and test"
@@ -181,7 +182,8 @@ start_submodule() {
 
 start_agent() {
     new_repository agent
-    printf '%s\n' '#!/bin/sh' '[ ! -e root.txt ] || grep -q "^sqrt(a)$" root.txt' > test.sh
+    printf '%s\n' '#!/bin/sh' 'if [ ! -e root.txt ] || grep -q "^sqrt(a)$" root.txt; then' '    echo "Test passed"' 'else' \
+        '    echo "Test failed: root is wrong"' '    exit 1' 'fi' > test.sh
     chmod +x test.sh
     commit test.sh "Add test"
     git switch -q -c agent/operations
@@ -213,7 +215,11 @@ check_staging() {
     expect "three new commits" "$(subjects main)" \
         "Add square|Fix typo in title|Ignore log files|Add list of operations|Add minus|Add plus"
     expect "Fix typo in title changes only the title" "$(content main~1:calculator.txt | sed -n '1p;$p' | paste -s -d '|' -)" "Calculator|root"
+    expect "Ignore log files changes only .gitignore" "$(git show --format= --name-only main~2 2>/dev/null || true)" ".gitignore"
+    expect "calculator.txt has all changes" "$(content main:calculator.txt | paste -s -d '|' -)" \
+        "Calculator||plus|minus|divide|multiply|power|root|square"
     expect "debug.log is ignored" "$(git check-ignore debug.log || true)" "debug.log"
+    expect "the working tree is clean" "$(git status --porcelain)" ""
 }
 
 check_branches() {
@@ -222,6 +228,9 @@ check_branches() {
     expect "multiply starts at main" "$(subjects multiply)" "Add multiply|Add minus|Add plus"
     expect "v1.0 marks the last commit of main" "$(git rev-parse -q --verify 'v1.0^{commit}' || true)" "$(git rev-parse main)"
     expect "v1.0 is an annotated tag" "$(git cat-file -t v1.0 2>/dev/null || true)" "tag"
+    expect "both files have their content" "$(content divide:divide.txt), $(content multiply:multiply.txt)" "a / b, a * b"
+    expect "you are back on main" "$(git branch --show-current)" "main"
+    expect "the working tree is clean" "$(git status --porcelain)" ""
 }
 
 parents() {
@@ -257,12 +266,12 @@ check_review() {
 check_rebase() {
     expect "root has two clean commits after main" "$(subjects root)" "Add cube|Add root|Add divide|Add minus|Add plus"
     expect "root.txt has the correction" "$(content root:root.txt)" "sqrt(a)"
-    expect "the test is part of Add cube" "$(git show --format= --name-only root | paste -s -d ' ' -)" "cube-test.txt cube.txt"
+    expect "the test is part of Add root" "$(git show --format= --name-only root~1 | paste -s -d ' ' -)" "root-test.txt root.txt"
 }
 
 check_bisect() {
     expect "culprit marks the first bad commit" "$(subjects culprit | cut -d '|' -f 1)" "Add operation 13"
-    expect "the search is finished" "$(git branch --show-current)" "main"
+    expect "the search is finished" "$(git branch --show-current)$(ls "$(git rev-parse --git-path BISECT_START)" 2>/dev/null || true)" "main"
 }
 
 check_undo() {
