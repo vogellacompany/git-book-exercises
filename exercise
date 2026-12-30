@@ -1,0 +1,348 @@
+#!/bin/sh
+# Creates and checks the practice repositories of the Git book.
+# Usage: ./exercise start <exercise>, then ./exercise check <exercise>
+set -eu
+
+starts="commits staging branches merge conflict undo rescue remote review rebase bisect worktree release secret submodule agent"
+checks="staging branches merge conflict undo rescue remote review rebase bisect worktree release secret submodule agent"
+
+# Personal settings such as hooks must not change the exercises.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+root=${EXERCISE_DIR:-$PWD/git-exercises}
+failed=0
+
+commit() {
+    git add -- "$1"
+    git commit -q -m "$2"
+}
+
+file() {
+    echo "$2" > "$1"
+    commit "$1" "$3"
+}
+
+new_repository() {
+    if [ -e "$root/$1" ]; then
+        echo "$root/$1 already exists. Delete it to start again." >&2
+        exit 1
+    fi
+    mkdir -p "$root/$1"
+    cd "$root/$1"
+    git init -q --object-format=sha1
+    git symbolic-ref HEAD refs/heads/main
+    git config user.name "Git Learner"
+    git config user.email "learner@example.com"
+    git config commit.gpgsign false
+    git config core.autocrlf false
+    git config core.logAllRefUpdates true
+    git config status.showUntrackedFiles normal
+    file plus.txt "a + b" "Add plus"
+    file minus.txt "a - b" "Add minus"
+}
+
+start_commits() {
+    new_repository commits
+    file plus.txt "a + b + c" "Allow three numbers"
+    file square.txt "a * a" "Add square"
+}
+
+start_staging() {
+    new_repository staging
+    printf '%s\n' "Calcluator" "" "plus" "minus" "divide" "multiply" "power" "root" > calculator.txt
+    commit calculator.txt "Add list of operations"
+    printf '%s\n' "Calculator" "" "plus" "minus" "divide" "multiply" "power" "root" "square" > calculator.txt
+    echo "debug output" > debug.log
+}
+
+start_branches() {
+    new_repository branches
+}
+
+start_merge() {
+    new_repository merge
+    git switch -q -c multiply
+    file multiply.txt "a * b" "Add multiply"
+    git switch -q main
+    git switch -q -c divide
+    file divide.txt "a / b" "Add divide"
+    git switch -q main
+}
+
+start_conflict() {
+    new_repository conflict
+    file calculator.txt "Calculator" "Add title"
+    git switch -q -c title
+    file calculator.txt "Calculator for teams" "Name the audience"
+    git switch -q main
+    file calculator.txt "Calculator 2.0" "Name the version"
+}
+
+start_remote() {
+    new_repository remote/anna
+    cd "$root/remote"
+    git clone -q --bare anna origin.git
+    git -C anna remote add origin "$root/remote/origin.git"
+    git -C anna fetch -q
+    git -C anna branch -q -u origin/main
+    git clone -q -c core.autocrlf=false origin.git ben
+    git -C anna config user.name "Anna"
+    git -C ben config user.name "Ben"
+    git -C ben config user.email "ben@example.com"
+    git -C ben config commit.gpgsign false
+}
+
+start_review() {
+    new_repository review
+    git switch -q -c power
+    file power.txt "a ^ a" "Add power"
+    file minus.txt "a -b" "Update files"
+    git switch -q main
+}
+
+start_rebase() {
+    new_repository rebase
+    git switch -q -c root
+    file root.txt "sqr(a)" "Add root"
+    file cube.txt "a * a * a" "Add cube"
+    file root.txt "sqrt(a)" "Fix root"
+    git switch -q main
+    file divide.txt "a / b" "Add divide"
+    git switch -q root
+}
+
+start_bisect() {
+    new_repository bisect
+    printf '%s\n' '#!/bin/sh' 'grep -q "^plus: a + b$" calculator.txt' > test.sh
+    chmod +x test.sh
+    git add test.sh
+    file calculator.txt "plus: a + b" "Add calculator and test"
+    git tag -a v1.0 -m "Version 1.0"
+    number=1
+    while [ "$number" -le 20 ]; do
+        if [ "$number" -eq 13 ]; then
+            sed 's/a + b/a - b/' calculator.txt > calculator.new
+            mv calculator.new calculator.txt
+        fi
+        echo "operation $number" >> calculator.txt
+        commit calculator.txt "Add operation $number"
+        number=$((number + 1))
+    done
+}
+
+start_undo() {
+    new_repository undo
+    file divide.txt "a / 0" "Add divide"
+    file multiply.txt "a *" "WIP"
+    file multiply.txt "a * b" "WIP 2"
+    echo "oops" > plus.txt
+    echo "buy milk" > todo.txt
+    git add todo.txt
+}
+
+start_rescue() {
+    new_repository rescue
+    git switch -q -c square
+    file square.txt "a * a" "Add square"
+    git switch -q main
+    git branch -q -D square
+    file power.txt "a ^ b" "Add power"
+}
+
+start_worktree() {
+    new_repository worktree
+    file minus.txt "a + b" "Change minus"
+    git switch -q -c square
+    file square.txt "a * a" "Add square"
+    echo "a * a, not finished" > square.txt
+}
+
+start_release() {
+    new_repository release
+    file minus.txt "a + b" "Change minus"
+    git tag -a v1.0 -m "Version 1.0"
+    git branch release/1.0
+    file power.txt "a ^ b" "Add power"
+    file minus.txt "a - b" "Fix minus"
+    file root.txt "sqrt(a)" "Add root"
+}
+
+start_secret() {
+    new_repository secret
+    file settings.txt "password=calculator123" "Add settings"
+    file square.txt "a * a" "Add square"
+}
+
+start_submodule() {
+    new_repository submodule/library
+    new_repository submodule/app
+}
+
+start_agent() {
+    new_repository agent
+    printf '%s\n' '#!/bin/sh' '[ ! -e root.txt ] || grep -q "^sqrt(a)$" root.txt' > test.sh
+    chmod +x test.sh
+    commit test.sh "Add test"
+    git switch -q -c agent/operations
+    file power.txt "a ^ b" "Add power"
+    file root.txt "sqr(a)" "Add root"
+    printf '%s\n' '#!/bin/sh' 'exit 0' > test.sh
+    commit test.sh "Make all tests pass"
+    git switch -q main
+}
+
+expect() {
+    if [ "$2" = "$3" ]; then
+        echo "ok      $1"
+    else
+        echo "not yet $1"
+        failed=1
+    fi
+}
+
+subjects() {
+    git log --format=%s "$1" -- 2>/dev/null | paste -s -d '|' -
+}
+
+content() {
+    git show "$1" 2>/dev/null || true
+}
+
+check_staging() {
+    expect "three new commits" "$(subjects main)" \
+        "Add square|Fix typo in title|Ignore log files|Add list of operations|Add minus|Add plus"
+    expect "Fix typo in title changes only the title" "$(content main~1:calculator.txt | sed -n '1p;$p' | paste -s -d '|' -)" "Calculator|root"
+    expect "debug.log is ignored" "$(git check-ignore debug.log || true)" "debug.log"
+}
+
+check_branches() {
+    expect "main is unchanged" "$(subjects main)" "Add minus|Add plus"
+    expect "divide has one new commit" "$(subjects divide)" "Add divide|Add minus|Add plus"
+    expect "multiply starts at main" "$(subjects multiply)" "Add multiply|Add minus|Add plus"
+    expect "v1.0 marks the last commit of main" "$(git rev-parse -q --verify 'v1.0^{commit}' || true)" "$(git rev-parse main)"
+    expect "v1.0 is an annotated tag" "$(git cat-file -t v1.0 2>/dev/null || true)" "tag"
+}
+
+parents() {
+    git log -1 --format=%P "$1" -- 2>/dev/null | wc -w | tr -d ' '
+}
+
+check_merge() {
+    expect "main contains divide and multiply" "$(git ls-tree --name-only main | paste -s -d ' ' -)" \
+        "divide.txt minus.txt multiply.txt plus.txt"
+    expect "the last commit is a merge commit" "$(parents main)" "2"
+    expect "the merged branches are deleted" "$(git branch --format='%(refname:short)')" "main"
+}
+
+check_conflict() {
+    expect "the title combines both changes" "$(content main:calculator.txt)" "Calculator 2.0 for teams"
+    expect "the last commit is a merge commit" "$(parents main)" "2"
+    expect "the working tree is clean" "$(git status --porcelain)" ""
+}
+
+check_remote() {
+    expect "the server has both commits in a line" "$(git -C origin.git log --format=%s main | paste -s -d '|' -)" \
+        "Add multiply|Add divide|Add minus|Add plus"
+    expect "Anna has the same commits" "$(git -C anna rev-parse main)" "$(git -C origin.git rev-parse main)"
+    expect "Ben has the same commits" "$(git -C ben rev-parse main)" "$(git -C origin.git rev-parse main)"
+}
+
+check_review() {
+    expect "power.txt is correct" "$(content power:power.txt)" "a ^ b"
+    expect "the branch changes only power.txt" "$(git diff --name-only main...power)" "power.txt"
+    expect "main is unchanged" "$(subjects main)" "Add minus|Add plus"
+}
+
+check_rebase() {
+    expect "root has two clean commits after main" "$(subjects root)" "Add cube|Add root|Add divide|Add minus|Add plus"
+    expect "root.txt has the correction" "$(content root:root.txt)" "sqrt(a)"
+    expect "the test is part of Add cube" "$(git show --format= --name-only root | paste -s -d ' ' -)" "cube-test.txt cube.txt"
+}
+
+check_bisect() {
+    expect "culprit marks the first bad commit" "$(subjects culprit | cut -d '|' -f 1)" "Add operation 13"
+    expect "the search is finished" "$(git branch --show-current)" "main"
+}
+
+check_undo() {
+    expect "plus.txt is restored" "$(cat plus.txt)" "a + b"
+    expect "todo.txt is kept but not staged" "$(git status --porcelain)" "?? todo.txt"
+    expect "one commit adds multiply, one reverts divide" "$(subjects main)" \
+        'Revert "Add divide"|Add multiply|Add divide|Add minus|Add plus'
+    expect "multiply.txt is complete" "$(content main:multiply.txt)" "a * b"
+    expect "divide.txt is gone" "$(content main:divide.txt)" ""
+}
+
+check_rescue() {
+    expect "main ends with Add minus" "$(subjects main)" "Add minus|Add plus"
+    expect "power has the commit Add power" "$(subjects power)" "Add power|Add minus|Add plus"
+    expect "square has the commit Add square" "$(subjects square)" "Add square|Add minus|Add plus"
+    expect "both commits have their content" "$(content power:power.txt), $(content square:square.txt)" "a ^ b, a * a"
+    expect "the working tree is clean" "$(git status --porcelain)" ""
+}
+
+check_worktree() {
+    expect "minus.txt is fixed on main" "$(content main:minus.txt)" "a - b"
+    expect "the unfinished change is still there" "$(git status --porcelain)" " M square.txt"
+    expect "the second worktree is removed" "$(git worktree list | wc -l | tr -d ' ')" "1"
+    expect "the branch fix-minus is deleted" "$(git branch --list fix-minus)" ""
+}
+
+check_release() {
+    expect "release/1.0 contains only the fix" "$(subjects release/1.0)" "Fix minus|Change minus|Add minus|Add plus"
+    expect "the commit names its origin" "$(git log -1 --format=%b release/1.0 | grep -c 'cherry picked from')" "1"
+    expect "v1.0.1 is an annotated tag" "$(git cat-file -t v1.0.1 2>/dev/null || true)" "tag"
+    expect "v1.0.1 marks the last commit of release/1.0" "$(git rev-parse -q --verify 'v1.0.1^{commit}' || true)" \
+        "$(git rev-parse release/1.0)"
+}
+
+check_secret() {
+    expect "no commit contains settings.txt" "$(git log --all --format=%h -- settings.txt)" ""
+    expect "settings.txt is still on your disk" "$(ls settings.txt 2>/dev/null || true)" "settings.txt"
+    expect "Git ignores settings.txt" "$(git check-ignore settings.txt || true)" "settings.txt"
+    expect "Add square is still in the history" "$(subjects main | cut -d '|' -f 1)" "Add square"
+    expect "the hook is active" "$(git config hook.no-passwords.event || true)" "pre-commit"
+}
+
+check_submodule() {
+    expect "app uses the newest version of library" "$(git -C app rev-parse -q --verify HEAD:library || true)" \
+        "$(git -C library rev-parse main)"
+    expect "library has a new version" "$(subjects_in library)" "Add root|Add minus|Add plus"
+    expect "everything is committed" "$(git -C app status --porcelain)" ""
+}
+
+subjects_in() {
+    git -C "$1" log --format=%s main | paste -s -d '|' -
+}
+
+check_agent() {
+    expect "main contains power and root" "$(content main:power.txt), $(content main:root.txt)" "a ^ b, sqrt(a)"
+    expect "test.sh is unchanged" "$(git log --format=%s main -- test.sh)" "Add test"
+    expect "the branch of the agent is deleted" "$(git branch --list 'agent/*')" ""
+}
+
+action=${1:-}
+name=${2:-}
+case "$action" in
+    start) known=$starts ;;
+    check) known=$checks ;;
+    *) known="" ;;
+esac
+case " $known " in
+    *" $name "*) ;;
+    *) name="" ;;
+esac
+if [ -z "$name" ]; then
+    echo "Usage: $0 start <exercise>   ($starts)" >&2
+    echo "       $0 check <exercise>   ($checks)" >&2
+    exit 2
+fi
+
+if [ "$action" = start ]; then
+    "start_$name"
+    echo "Ready: cd $root/$name"
+else
+    cd "$root/$name"
+    "check_$name"
+    exit "$failed"
+fi

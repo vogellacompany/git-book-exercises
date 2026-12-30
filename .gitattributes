@@ -1,0 +1,2 @@
+# The scripts need Unix line endings on Windows, too.
+* text=auto eol=lf
