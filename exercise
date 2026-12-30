@@ -36,6 +36,7 @@ new_repository() {
     git config commit.gpgsign false
     git config core.autocrlf false
     git config core.logAllRefUpdates true
+    git config core.hooksPath .git/hooks
     git config status.showUntrackedFiles normal
     file plus.txt "a + b" "Add plus"
     file minus.txt "a - b" "Add minus"
@@ -302,6 +303,7 @@ check_secret() {
     expect "Git ignores settings.txt" "$(git check-ignore settings.txt || true)" "settings.txt"
     expect "Add square is still in the history" "$(subjects main | cut -d '|' -f 1)" "Add square"
     expect "the hook is active" "$(git config hook.no-passwords.event || true)" "pre-commit"
+    expect "the hook has a command" "$(git config hook.no-passwords.command | grep -c password || true)" "1"
 }
 
 check_submodule() {

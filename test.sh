@@ -8,7 +8,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 export HOME="$work" GIT_CONFIG_NOSYSTEM=1 GIT_EDITOR=true
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE EXERCISE_DIR
+export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_COUNT EXERCISE_DIR
 
 add() {
     echo "$2" > "$1"
@@ -58,6 +59,8 @@ solve_undo() {
     git reset -q --soft HEAD~2
     git commit -q -m "Add multiply"
     git revert --no-edit HEAD~1 > /dev/null
+    git reset -q --hard HEAD~1
+    git reset -q --hard "HEAD@{1}"
 }
 
 solve_rescue() {
@@ -137,6 +140,17 @@ solve_secret() {
     git rebase --continue > /dev/null 2>&1
     git config hook.no-passwords.event pre-commit
     git config hook.no-passwords.command '! git diff --cached | grep "^+.*password="'
+    # Git before 2.54 does not run hooks from the configuration.
+    if git hook list pre-commit 2> /dev/null | grep -q no-passwords; then
+        echo "password=other" > notes.txt
+        git add notes.txt
+        if git commit -q -m "Add notes" > /dev/null; then
+            echo "The hook must reject the commit." >&2
+            return 1
+        fi
+        git rm -q --cached notes.txt
+        rm notes.txt
+    fi
 }
 
 solve_submodule() {
@@ -163,7 +177,12 @@ solve_agent() {
 }
 
 "$exercise" start commits > /dev/null
-for name in $(sed -n 's/^checks="\(.*\)"$/\1/p' "$exercise"); do
+names=$(sed -n 's/^checks="\(.*\)"$/\1/p' "$exercise")
+if [ -z "$names" ]; then
+    echo "No exercises found." >&2
+    exit 1
+fi
+for name in $names; do
     echo "== $name"
     "$exercise" start "$name" > /dev/null
     if "$exercise" check "$name" > /dev/null; then
